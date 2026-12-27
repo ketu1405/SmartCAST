@@ -6,12 +6,12 @@ Zero-lag, 100% local LAN photo & 4K video casting suite built for **Android Phon
 
 ## Download APKs
 
-Always points to the latest published release:
+Always points to the latest published release (**v1.0.1**):
 
 | App | Platform | Download |
 | --- | --- | --- |
-| **SmartCAST Mobile** | Android Phone (Sender & Remote Control) | [Download SmartCAST-Mobile.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/SmartCAST-Mobile.apk) |
-| **SmartCAST TV** | Android TV / Google TV / Fire TV Stick | [Download SmartCAST-TV.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/SmartCAST-TV.apk) |
+| **SmartCAST Mobile** | Android Phone (Sender & Remote Control) | [Download mobile-debug.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/mobile-debug.apk) |
+| **SmartCAST TV** | Android TV / Google TV / Fire TV Stick | [Download tv-debug.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-debug.apk) |
 
 Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST/releases).
 
@@ -19,22 +19,22 @@ Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST
 
 ## Quick Install
 
-### Android Phone (`SmartCAST-Mobile.apk`)
-1. Download `SmartCAST-Mobile.apk` on your phone from the link above.
+### Android Phone (`mobile-debug.apk`)
+1. Download `mobile-debug.apk` on your phone from the link above.
 2. Open the downloaded APK and allow **Install unknown apps** if prompted.
 
-### Fire TV Stick / Android TV / Google TV (`SmartCAST-TV.apk`)
+### Fire TV Stick / Android TV / Google TV (`tv-debug.apk`)
 
 **Option A — Via TV Downloader app**
 - Open **Downloader** on your Fire TV Stick / TV and enter:
-  `https://github.com/ketu1405/SmartCAST/releases/latest/download/SmartCAST-TV.apk`
+  `https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-debug.apk`
 
 **Option B — Via Wi-Fi ADB**
 1. Enable **ADB Debugging** on your TV / Fire TV Stick (*Settings → My Fire TV → Developer Options → ADB Debugging*).
 2. Run:
    ```bash
    adb connect <tv-ip>:5555
-   adb -s <tv-ip>:5555 install -r SmartCAST-TV.apk
+   adb -s <tv-ip>:5555 install -r tv-debug.apk
    adb -s <tv-ip>:5555 shell am start -n com.smartcast.tv/.ui.MainActivity
    ```
 
