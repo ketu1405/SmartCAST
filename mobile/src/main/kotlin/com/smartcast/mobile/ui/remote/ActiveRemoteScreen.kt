@@ -6,11 +6,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,9 +76,12 @@ import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import com.smartcast.mobile.discovery.TvProtocol
+import com.smartcast.mobile.dlna.DlnaVideoQuality
 import com.smartcast.mobile.service.MobileCastState
 import com.smartcast.mobile.ui.theme.CinePalette
 import com.smartcast.protocol.BufferState
+import com.smartcast.protocol.MediaType
 import com.smartcast.protocol.MoodPreset
 import com.smartcast.protocol.SlideshowConfig
 import com.smartcast.protocol.collage.SlideLayout
@@ -91,6 +99,8 @@ fun ActiveRemoteScreen(
     onRotate90: () -> Unit,
     onSelectPreset: (MoodPreset) -> Unit,
     onUpdateConfig: (SlideshowConfig) -> Unit,
+    onSetDlnaVideoQuality: (DlnaVideoQuality) -> Unit = {},
+    onSetAutoRotatePortraitVideos: (Boolean) -> Unit = {},
     onAppendUris: (List<Uri>) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onStopCast: () -> Unit,
@@ -118,6 +128,14 @@ fun ActiveRemoteScreen(
     val activeSlide = state.activeSlide
     val tvState = state.tvState
     val isCollage = activeSlide?.layout == SlideLayout.COLLAGE_2_UP || activeSlide?.layout == SlideLayout.COLLAGE_3_UP
+    var currentZoom by remember(tvState.currentSlideIndex) { mutableFloatStateOf(1f) }
+    var rawDragX by remember(tvState.currentSlideIndex) { mutableFloatStateOf(0f) }
+    val swipeTranslationX by animateFloatAsState(
+        targetValue = rawDragX,
+        animationSpec = tween(durationMillis = if (rawDragX == 0f) 180 else 0),
+        label = "swipeTranslationX"
+    )
+    val canSwipe = state.compiledSlides.size > 1 && currentZoom <= 1.05f
 
     Column(
         modifier = modifier
@@ -142,12 +160,34 @@ fun ActiveRemoteScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(
-                    text = state.connectedTvName ?: "Casting",
-                    color = CinePalette.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = state.connectedTvName ?: "Casting",
+                        color = CinePalette.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (state.activeProtocol != TvProtocol.CINECAST_PRO) {
+                        val isGcast = state.activeProtocol == TvProtocol.GOOGLE_CAST
+                        val pillColor = if (isGcast) Color(0xFF4FC3F7) else Color(0xFFF5B041)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(pillColor.copy(alpha = 0.2f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isGcast) "CAST" else "DLNA",
+                                color = pillColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
                 val slideInfo = "Slide ${tvState.currentSlideIndex + 1} / ${state.compiledSlides.size.coerceAtLeast(1)}"
                 val speedInfo = if (tvState.measuredLanMbps > 0f) " · ${"%.0f".format(tvState.measuredLanMbps)} Mbps" else ""
                 Text(
@@ -184,7 +224,7 @@ fun ActiveRemoteScreen(
             }
         }
 
-        // Live Stage Preview Card (single pinch-zoom/rotate OR 2-up/3-up Tap-to-Spotlight collage)
+        // Live Stage Preview Card (swipe left/right for next/prev; single pinch-zoom/rotate OR 2-up/3-up Tap-to-Spotlight collage)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -193,11 +233,40 @@ fun ActiveRemoteScreen(
                 .clip(RoundedCornerShape(24.dp))
                 .background(CinePalette.GlassSurface)
                 .border(1.dp, dynamicAccent.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
+                .pointerInput(tvState.currentSlideIndex, canSwipe) {
+                    if (!canSwipe) return@pointerInput
+                    var accumulated = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { accumulated = 0f },
+                        onDragCancel = {
+                            accumulated = 0f
+                            rawDragX = 0f
+                        },
+                        onDragEnd = {
+                            val threshold = 95f
+                            if (accumulated < -threshold) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNext()
+                            } else if (accumulated > threshold) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPrev()
+                            }
+                            accumulated = 0f
+                            rawDragX = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            accumulated += dragAmount
+                            rawDragX = (accumulated * 0.35f).coerceIn(-120f, 120f)
+                        }
+                    )
+                }
         ) {
             if (activeSlide != null && isCollage) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer { translationX = swipeTranslationX }
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -241,7 +310,7 @@ fun ActiveRemoteScreen(
                         text = if (tvState.activeSpotlightTileId != null) {
                             "Spotlight active · Tap tile to restore collage"
                         } else {
-                            "Tap any tile to Spotlight full-screen on TV"
+                            "Swipe for next/prev · Tap tile to Spotlight"
                         },
                         color = CinePalette.TextPrimary,
                         fontSize = 12.sp
@@ -279,37 +348,77 @@ fun ActiveRemoteScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(primaryItem?.id) {
-                            detectTransformGestures { _, pan, zoomChange, _ ->
-                                zoom = (zoom * zoomChange).coerceIn(1f, 4f)
-                                if (zoom > 1f) {
-                                    panX = (panX + pan.x / 400f).coerceIn(-1f, 1f)
-                                    panY = (panY + pan.y / 400f).coerceIn(-1f, 1f)
-                                } else {
-                                    panX = 0f
-                                    panY = 0f
-                                }
-                                onZoomPan(zoom, panX, panY)
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val pointerCount = event.changes.count { it.pressed }
+                                    if (pointerCount >= 2 || zoom > 1.05f) {
+                                        val zoomChange = event.calculateZoom()
+                                        val pan = event.calculatePan()
+                                        if (zoomChange != 1f || zoom > 1.05f) {
+                                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                                            currentZoom = zoom
+                                            if (zoom > 1f) {
+                                                panX = (panX + pan.x / 400f).coerceIn(-1f, 1f)
+                                                panY = (panY + pan.y / 400f).coerceIn(-1f, 1f)
+                                            } else {
+                                                panX = 0f
+                                                panY = 0f
+                                            }
+                                            onZoomPan(zoom, panX, panY)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                    // Leave 1-finger drags unconsumed at zoom=1 so parent swipe left/right works
+                                } while (event.changes.any { it.pressed })
                             }
                         }
                         .graphicsLayer {
+                            translationX = if (zoom <= 1.05f) swipeTranslationX else 0f
                             scaleX = zoom
                             scaleY = zoom
                         }
                 )
 
-                // Rotate 90° button
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onRotate90()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xBB0B0D12))
-                ) {
-                    Icon(Icons.Rounded.Rotate90DegreesCw, contentDescription = "Rotate 90°", tint = CinePalette.TextPrimary)
+                // Always show Rotate / Landscape button for videos on ALL protocols (and photos on Pro)
+                val isVideoItem = primaryItem?.type == MediaType.VIDEO
+                val isRotated = primaryItem != null && primaryItem.id in state.rotatedVideoIds
+                if (isVideoItem || state.activeProtocol == TvProtocol.CINECAST_PRO) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isRotated) dynamicAccent.copy(alpha = 0.90f) else Color(0xCC0B0D12))
+                            .border(
+                                width = 1.dp,
+                                color = if (isRotated) dynamicAccent else CinePalette.GlassBorder,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRotate90()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Rotate90DegreesCw,
+                            contentDescription = "Rotate 90°",
+                            tint = if (isRotated) Color(0xFF0A0F1F) else CinePalette.TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        if (isVideoItem) {
+                            Text(
+                                text = if (isRotated) "Original" else "Landscape",
+                                color = if (isRotated) Color(0xFF0A0F1F) else CinePalette.TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
 
                 // Bitrate / stream-mode badge ("4K Direct" vs "1080p Optimized")
@@ -428,11 +537,14 @@ fun ActiveRemoteScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onPrev()
-                }) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = CinePalette.TextPrimary, modifier = Modifier.size(30.dp))
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPrev()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = CinePalette.TextPrimary, modifier = Modifier.size(36.dp))
                 }
                 Spacer(modifier = Modifier.width(18.dp))
                 Box(
@@ -454,11 +566,14 @@ fun ActiveRemoteScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(18.dp))
-                IconButton(onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onNext()
-                }) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = CinePalette.TextPrimary, modifier = Modifier.size(30.dp))
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onNext()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = CinePalette.TextPrimary, modifier = Modifier.size(36.dp))
                 }
             }
         }
@@ -568,6 +683,12 @@ fun ActiveRemoteScreen(
         LookAndFeelDrawer(
             config = state.config,
             accentColor = dynamicAccent,
+            isDlnaTarget = state.activeProtocol != TvProtocol.CINECAST_PRO,
+            externalProtocolLabel = if (state.activeProtocol == TvProtocol.GOOGLE_CAST) "Cast Video Quality" else "DLNA Video Quality",
+            dlnaVideoQuality = state.dlnaVideoQuality,
+            autoRotatePortraitVideos = state.autoRotatePortraitVideos,
+            onSetDlnaVideoQuality = onSetDlnaVideoQuality,
+            onSetAutoRotatePortraitVideos = onSetAutoRotatePortraitVideos,
             onSelectPreset = onSelectPreset,
             onUpdateConfig = onUpdateConfig,
             onDismiss = { showDrawer = false }

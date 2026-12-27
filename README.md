@@ -1,6 +1,6 @@
 # SmartCAST
 
-Zero-lag, 100% local LAN photo & 4K video casting suite built for **Android Phones**, **Android TV / Google TV**, and **Amazon Fire TV Stick** (Fire OS 7/8, API 28+) — with **zero cloud uploads** and **zero Google Play Services** on the TV receiver.
+Zero-lag, 100% local LAN photo & 4K video casting suite built for **Android Phones**, **Android TV / Google TV**, **Amazon Fire TV Stick** (Fire OS 7/8, API 28+), **Google Cast TVs** (Chromecast, TCL, Vu, Hisense), and **DLNA Smart TVs** (Samsung, LG, Sony, Jio STB) — with **zero cloud uploads** and **zero Google Play Services** on the TV receiver.
 
 ---
 
@@ -40,16 +40,28 @@ Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST
 
 ---
 
+## Supported TVs (3-Tier Universal Casting)
+
+| Mode | Protocol | TV App Needed? | Works With |
+| --- | --- | --- | --- |
+| **SmartCAST Pro** | mDNS (`_cinecast._tcp.`) + WebSocket + HTTP `206` | Yes (`tv-debug.apk`) | Fire TV Stick, Android TV / Google TV |
+| **Google Cast** | Official Cast SDK (`CC1AD845` Default Receiver) | **No** | Chromecast, Google TV, TCL, Vu, Hisense, Sony |
+| **DLNA TV** | SSDP / UPnP SOAP + URL-token HTTP `206` | **No** | Samsung (Tizen), LG (webOS), Sony (BRAVIA), Jio STB |
+
+---
+
 ## Highlights
 
-- **Zero-Config Discovery:** Automatic mDNS (`_cinecast._tcp`) TV discovery, persistent last-used TV memory, and 1-tap reconnect.
-- **Native Share-Sheet Casting:** Share photos & videos straight from Google Photos, Gallery, or any file manager via a floating dark-glass **"Cast to TV"** bottom sheet — or scan an entire folder chronologically with SAF.
+- **Zero-Config Discovery:** Automatic simultaneous discovery across SmartCAST Pro (`_cinecast._tcp`), Google Cast, and DLNA/UPnP — sorted **Last Used → SmartCAST Pro → Google Cast → DLNA TV**.
+- **Native Share-Sheet Casting & Pre-Cast Settings:** Share photos & videos straight from Google Photos, Gallery, or any file manager via a floating dark-glass **"Cast to TV"** bottom sheet — or scan an entire folder chronologically with SAF. Configure presets, quality, and auto-rotate right from the main screen before starting a cast.
+- **Smooth Remote Controls:** Swipe left/right across single photos, videos, or collage cards to jump slides, pinch-to-zoom, Tap-to-Spotlight collage tiles, and stop cleanly after the final item without auto-looping.
+- **On-the-Go Landscape Video Rotation:** Portrait videos stay upright by default, with an optional **Auto-rotate portrait videos** setting (OFF by default) and an always-visible **Landscape / Original** toggle while playing (instant GPU rotation on `:tv`; baked rotation + timestamp resume on Google Cast & DLNA).
 - **Adaptive 4K Streaming & Pre-Buffer:** Embedded Ktor HTTP `206 Partial Content` streaming with real LAN throughput benchmarking, Media3 ExoPlayer `15–30s` buffers, live synced Smart Pre-Buffer progress rings, and a Fire TV safe Rolling LRU Disk Cache (`min(1.2 GB, 40% free space)`).
 - **Hardware-Aware Video Playback:**
   - On **4K-capable TVs & Fire TV Stick 4K**: streams untouched **4K Direct**.
-  - On **1080p-capped Fire TV Sticks** (e.g., `AFTSSS`): automatically optimizes oversized 4K clips on the phone to smooth **1080p H.264 @ 12 Mbps SDR** (with HDR→SDR tone-mapping on API 29+).
-- **Live GPU Portrait Collages:** Chronological balanced grouping (`2-up` / `3-up` / ambient blurred single portrait), offline mobile-only ML Kit face focal points, 6 smooth transitions, 3 Mood Presets (`Cinema`, `Album`, `Dynamic`), frame styles (`Clean`, `Scrapbook`, `Borderless`), and **Tap-to-Spotlight**.
-- **Fire OS 7/8 Ready:** Built with `androidx.tv:tv-material:1.1.0`, `TextureView` rotation handling for vertical videos, 5% overscan-safe margins, `LEANBACK_LAUNCHER` + `LAUNCHER`, and verified **zero Google Play Services** dependencies in `:tv`.
+  - On **1080p-capped Fire TV Sticks** (e.g., `AFTSSS`) or lower-bandwidth TVs: automatically optimizes clips on the phone to smooth **1080p H.264 @ 12 Mbps SDR** (or user-selectable **720p** on Google Cast / DLNA), with HDR→SDR tone-mapping on API 29+.
+- **Portrait Collages Everywhere:** Live 60fps GPU collages on `:tv` (`2-up` / `3-up` / ambient blurred single portrait, 6 transitions, Ken Burns, `Clean` / `Scrapbook` / `Borderless`, Tap-to-Spotlight) plus server-rendered `1920×1080` JPEG collages on Google Cast & DLNA.
+- **Fire OS 7/8 Ready:** Instant branded splash & animated loading screen, `androidx.tv:tv-material:1.1.0`, `TextureView` rotation handling for vertical videos, 5% overscan-safe margins, `LEANBACK_LAUNCHER` + `LAUNCHER`, and verified **zero Google Play Services** dependencies in `:tv`.
 
 ---
 

@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
@@ -86,15 +87,20 @@ class VideoTranscoder(private val context: Context) {
     fun computeTargetDimensions(
         srcW: Int,
         srcH: Int,
-        caps: CastMessage.DeviceCapabilities
+        caps: CastMessage.DeviceCapabilities,
+        maxHeightOverride: Int? = null
     ): Pair<Int, Int> {
         val safeSrcW = srcW.coerceAtLeast(64)
         val safeSrcH = srcH.coerceAtLeast(64)
-        val maxW = caps.maxVideoWidth.coerceAtLeast(64)
-        val maxH = if (isTv4kCapable(caps)) {
-            caps.maxVideoHeight.coerceAtLeast(64)
+        val maxW = if (maxHeightOverride != null) {
+            min(caps.maxVideoWidth, (maxHeightOverride * 16) / 9).coerceAtLeast(64)
         } else {
-            min(caps.maxVideoHeight, 1080).coerceAtLeast(64)
+            caps.maxVideoWidth.coerceAtLeast(64)
+        }
+        val maxH = when {
+            maxHeightOverride != null -> maxHeightOverride.coerceAtLeast(64)
+            isTv4kCapable(caps) -> caps.maxVideoHeight.coerceAtLeast(64)
+            else -> min(caps.maxVideoHeight, 1080).coerceAtLeast(64)
         }
         val scale = min(1.0, min(maxW.toDouble() / safeSrcW, maxH.toDouble() / safeSrcH))
         val alignedW = (((safeSrcW * scale).toInt()) / 16 * 16).coerceIn(64, maxW)
@@ -103,8 +109,9 @@ class VideoTranscoder(private val context: Context) {
     }
 
     /**
-     * Transcodes [uri] to an H.264/AVC MP4 capped at 12 Mbps SDR (tone-mapped on API 29+
-     * when the target TV lacks HDR10). Returns the output [File], or `null` on failure.
+     * Transcodes [uri] to an H.264/AVC MP4 capped at [targetBitrateOverride] (default 12 Mbps)
+     * SDR with rotation baked into output pixels so both 1080p Fire TV Sticks and DLNA TVs
+     * (Samsung, LG, Sony, Jio) play upright without stuttering.
      */
     suspend fun transcodeToFit(
         uri: Uri,
@@ -112,21 +119,32 @@ class VideoTranscoder(private val context: Context) {
         srcW: Int,
         srcH: Int,
         caps: CastMessage.DeviceCapabilities,
+        maxHeightOverride: Int? = null,
+        targetBitrateOverride: Int? = null,
+        extraRotationDegrees: Int = 0,
         onProgress: (Int) -> Unit
     ): File? = withContext(Dispatchers.Main.immediate) {
         if (!outputDir.exists()) outputDir.mkdirs()
-        val outFile = File(outputDir, "$itemId.mp4")
+        val normRot = ((extraRotationDegrees % 360) + 360) % 360
+        val suffix = maxHeightOverride?.let { "_${it}p" }.orEmpty()
+        val rotSuffix = if (normRot != 0) "_rot$normRot" else ""
+        val outFile = File(outputDir, "$itemId$suffix$rotSuffix.mp4")
         if (outFile.exists() && outFile.length() > 0L) {
             onProgress(100)
             return@withContext outFile
         }
-        val tempFile = File(outputDir, "$itemId.tmp.mp4")
+        val tempFile = File(outputDir, "$itemId$suffix$rotSuffix.tmp.mp4")
         if (tempFile.exists()) tempFile.delete()
 
-        val (targetW, targetH) = computeTargetDimensions(srcW, srcH, caps)
+        val swapAxes = normRot == 90 || normRot == 270
+        val effSrcW = if (swapAxes) srcH else srcW
+        val effSrcH = if (swapAxes) srcW else srcH
+
+        val targetBitrate = targetBitrateOverride ?: TARGET_1080P_BITRATE_BPS
+        val (targetW, targetH) = computeTargetDimensions(effSrcW, effSrcH, caps, maxHeightOverride)
         Log.i(
             TAG,
-            "Optimizing $itemId: ${srcW}x$srcH -> ${targetW}x$targetH (H.264 @ 12 Mbps) for ${caps.deviceName}"
+            "Optimizing $itemId: ${srcW}x$srcH -> ${targetW}x$targetH rot=$normRot° (H.264 @ ${targetBitrate / 1_000_000} Mbps) for ${caps.deviceName}"
         )
 
         val presentation = Presentation.createForWidthAndHeight(
@@ -134,8 +152,16 @@ class VideoTranscoder(private val context: Context) {
             targetH,
             Presentation.LAYOUT_SCALE_TO_FIT
         )
+        val videoEffects = buildList {
+            if (normRot != 0) {
+                // Media3 ScaleAndRotateTransformation uses counter-clockwise degrees; invert for CW
+                val ccwDegrees = ((360 - normRot) % 360).toFloat()
+                add(ScaleAndRotateTransformation.Builder().setRotationDegrees(ccwDegrees).build())
+            }
+            add(presentation)
+        }
         val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-            .setEffects(Effects(emptyList(), listOf(presentation)))
+            .setEffects(Effects(emptyList(), videoEffects))
             .build()
 
         val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(editedItem))
@@ -149,7 +175,7 @@ class VideoTranscoder(private val context: Context) {
         val encoderFactory = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(
                 VideoEncoderSettings.Builder()
-                    .setBitrate(TARGET_1080P_BITRATE_BPS)
+                    .setBitrate(targetBitrate)
                     .build()
             )
             .setEnableFallback(true)

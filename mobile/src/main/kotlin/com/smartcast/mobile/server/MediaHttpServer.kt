@@ -8,6 +8,8 @@ import android.provider.OpenableColumns
 import android.util.Log
 import com.smartcast.protocol.MediaType
 import com.smartcast.protocol.ProtocolConstants
+import com.smartcast.protocol.SlideshowConfig
+import com.smartcast.protocol.collage.CompiledSlide
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -53,9 +55,12 @@ data class RegisteredMedia(
 class MediaHttpServer(
     private val context: Context,
     private val mediaRegistry: ConcurrentHashMap<String, RegisteredMedia>,
-    private val sessionTokenProvider: () -> String
+    private val sessionTokenProvider: () -> String,
+    private val slideProvider: (Int) -> CompiledSlide? = { null },
+    private val configProvider: () -> SlideshowConfig = { SlideshowConfig() }
 ) {
     private val downscaler = PhotoDownscaler(context)
+    val collageRenderer = CollageBitmapRenderer(context)
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var boundPort: Int = 0
 
@@ -95,6 +100,63 @@ class MediaHttpServer(
                     }
                     handleBenchmarkGet(call)
                 }
+
+                // --- Universal DLNA / UPnP endpoints (URL-path token auth; no custom headers required) ---
+                head("/s/{token}/media/{itemId}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@head
+                    }
+                    applyDlnaHeaders(call, isVideo = true)
+                    handleMediaHead(call)
+                }
+
+                get("/s/{token}/media/{itemId}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@get
+                    }
+                    applyDlnaHeaders(call, isVideo = true)
+                    handleMediaGet(call)
+                }
+
+                head("/s/{token}/photo/{itemId}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@head
+                    }
+                    applyDlnaHeaders(call, isVideo = false)
+                    call.response.header(HttpHeaders.ContentType, "image/jpeg")
+                    call.respond(HttpStatusCode.OK)
+                }
+
+                get("/s/{token}/photo/{itemId}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@get
+                    }
+                    applyDlnaHeaders(call, isVideo = false)
+                    handlePhotoGet(call)
+                }
+
+                head("/s/{token}/slide/{slideIndex}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@head
+                    }
+                    applyDlnaHeaders(call, isVideo = false)
+                    call.response.header(HttpHeaders.ContentType, "image/jpeg")
+                    call.respond(HttpStatusCode.OK)
+                }
+
+                get("/s/{token}/slide/{slideIndex}") {
+                    if (!isPathTokenAuthorized(call)) {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        return@get
+                    }
+                    applyDlnaHeaders(call, isVideo = false)
+                    handleDlnaSlideGet(call)
+                }
             }
         }.start(wait = false)
 
@@ -116,6 +178,46 @@ class MediaHttpServer(
         val provided = call.request.headers[ProtocolConstants.HEADER_SESSION_TOKEN]
             ?: call.request.queryParameters[ProtocolConstants.QUERY_TOKEN]
         return provided == expected
+    }
+
+    private fun isPathTokenAuthorized(call: ApplicationCall): Boolean {
+        val expected = sessionTokenProvider()
+        if (expected.isBlank()) return false
+        return call.parameters["token"] == expected
+    }
+
+    private fun applyDlnaHeaders(call: ApplicationCall, isVideo: Boolean) {
+        // CORS headers required by Google Cast Default Media Receiver & some webOS/Tizen players
+        call.response.header("Access-Control-Allow-Origin", "*")
+        call.response.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        call.response.header("Access-Control-Allow-Headers", "Range, Content-Type")
+        if (isVideo) {
+            call.response.header("transferMode.dlna.org", "Streaming")
+            call.response.header(
+                "contentFeatures.dlna.org",
+                "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            )
+        } else {
+            call.response.header("transferMode.dlna.org", "Interactive")
+            call.response.header(
+                "contentFeatures.dlna.org",
+                "DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00D00000000000000000000000000000"
+            )
+        }
+    }
+
+    private suspend fun handleDlnaSlideGet(call: ApplicationCall) {
+        val idx = call.parameters["slideIndex"]?.toIntOrNull()
+            ?: return call.respond(HttpStatusCode.BadRequest)
+        val slide = slideProvider(idx) ?: return call.respond(HttpStatusCode.NotFound)
+        val jpegBytes = collageRenderer.renderSlideJpeg(
+            slide = slide,
+            config = configProvider(),
+            uriLookup = { itemId -> mediaRegistry[itemId]?.uri }
+        ) ?: return call.respond(HttpStatusCode.NotFound)
+
+        call.response.header(HttpHeaders.CacheControl, "private, max-age=300")
+        call.respondBytes(jpegBytes, ContentType.Image.JPEG, HttpStatusCode.OK)
     }
 
     private suspend fun awaitResolvedEntry(id: String): RegisteredMedia? {

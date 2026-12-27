@@ -102,7 +102,7 @@ class TvCastViewModel(application: Application) : AndroidViewModel(application) 
                         if (finishedId != null) {
                             videoCache.onVideoWatched(finishedId)
                         }
-                        advanceSlide(forward = true)
+                        handleAutoAdvanceAfterFinish()
                     }
                 }
 
@@ -525,7 +525,7 @@ class TvCastViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             if (_uiState.value.isPlaying && _uiState.value.currentSlideIndex == slideIndex) {
-                advanceSlide(forward = true)
+                handleAutoAdvanceAfterFinish()
             }
         }
     }
@@ -638,7 +638,39 @@ class TvCastViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun handleAutoAdvanceAfterFinish() {
+        val state = _uiState.value
+        val slides = state.slides
+        if (slides.isEmpty()) return
+        if (state.currentSlideIndex + 1 < slides.size) {
+            presentSlideAt(state.currentSlideIndex + 1)
+        } else {
+            // Queue complete — stop cleanly at the final slide until user replays
+            slideshowTimerJob?.cancel()
+            videoProgressJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    positionMs = it.durationMs,
+                    bufferState = BufferState.READY
+                )
+            }
+            showNotice("Playback finished")
+            pushPlaybackState()
+        }
+    }
+
     fun setPlaying(playing: Boolean) {
+        val state = _uiState.value
+        val isAtQueueEnd = playing &&
+            state.slides.isNotEmpty() &&
+            state.currentSlideIndex == state.slides.lastIndex &&
+            state.durationMs > 0L &&
+            state.positionMs >= state.durationMs - 250L
+        if (isAtQueueEnd) {
+            presentSlideAt(0)
+            return
+        }
         _uiState.update { it.copy(isPlaying = playing) }
         if (_uiState.value.isVideoLayerActive) {
             exoPlayer.playWhenReady = playing

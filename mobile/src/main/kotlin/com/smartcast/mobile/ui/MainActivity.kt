@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
                         onRotate90 = { controller.sendRotate90() },
                         onSelectPreset = { controller.applyPreset(it) },
                         onUpdateConfig = { controller.applyConfig(it) },
+                        onSetDlnaVideoQuality = { controller.setDlnaVideoQuality(it) },
+                        onSetAutoRotatePortraitVideos = { controller.setAutoRotatePortraitVideos(it) },
                         onAppendUris = { controller.appendUris(it) },
                         onMoveQueueItem = { from, to -> controller.moveQueueItem(from, to) },
                         onStopCast = { controller.stopSession() }
@@ -59,7 +61,11 @@ class MainActivity : ComponentActivity() {
                         onStartCast = { target, uris -> controller.startCastingToTv(target, uris) },
                         onCastFolder = { treeUri, target -> controller.startCastingFolder(treeUri, target) },
                         onRefreshDiscovery = { controller.refreshDiscovery() },
-                        onSetAutoCast = { controller.setAutoCastLastTv(it) }
+                        onSetAutoCast = { controller.setAutoCastLastTv(it) },
+                        onSelectPreset = { controller.applyPreset(it) },
+                        onUpdateConfig = { controller.applyConfig(it) },
+                        onSetDlnaVideoQuality = { controller.setDlnaVideoQuality(it) },
+                        onSetAutoRotatePortraitVideos = { controller.setAutoRotatePortraitVideos(it) }
                     )
                 }
             }

@@ -22,6 +22,12 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+enum class TvProtocol {
+    CINECAST_PRO,
+    GOOGLE_CAST,
+    DLNA
+}
+
 data class DiscoveredTv(
     val id: String,
     val name: String,
@@ -33,7 +39,12 @@ data class DiscoveredTv(
     val supportsHevc: Boolean,
     val supportsHdr10: Boolean,
     val freeStorageMb: Long,
-    val serviceName: String
+    val serviceName: String,
+    val protocol: TvProtocol = TvProtocol.CINECAST_PRO,
+    val manufacturer: String = "",
+    val avTransportControlUrl: String? = null,
+    val renderingControlUrl: String? = null,
+    val connectionManagerUrl: String? = null
 )
 
 /**

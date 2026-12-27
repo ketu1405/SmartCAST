@@ -93,6 +93,10 @@ dependencies {
     // Offline bundled ML Kit Face Detection (mobile ONLY)
     implementation(libs.mlkit.face.detection)
 
+    // Official Google Cast sender SDK for zero-install Chromecast / Google TV / TCL / Vu / Hisense (mobile ONLY)
+    implementation(libs.play.services.cast.framework)
+    implementation(libs.androidx.mediarouter)
+
     // Media3 Transformer for automatic hardware downscale/transcode to TV decoder limits
     implementation(libs.media3.transformer)
     implementation(libs.media3.effect)

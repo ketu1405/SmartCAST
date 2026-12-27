@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,9 +57,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartcast.mobile.data.SavedTvTarget
+import com.smartcast.mobile.data.toSavedTarget
 import com.smartcast.mobile.discovery.DiscoveredTv
+import com.smartcast.mobile.discovery.TvProtocol
+import com.smartcast.mobile.dlna.DlnaVideoQuality
 import com.smartcast.mobile.service.MobileCastState
+import com.smartcast.mobile.ui.remote.LookAndFeelDrawer
 import com.smartcast.mobile.ui.theme.CinePalette
+import com.smartcast.protocol.MoodPreset
+import com.smartcast.protocol.SlideshowConfig
 
 @Composable
 fun HomeDiscoveryScreen(
@@ -67,14 +74,17 @@ fun HomeDiscoveryScreen(
     onCastFolder: (Uri, SavedTvTarget?) -> Unit,
     onRefreshDiscovery: () -> Unit,
     onSetAutoCast: (Boolean) -> Unit,
+    onSelectPreset: (MoodPreset) -> Unit = {},
+    onUpdateConfig: (SlideshowConfig) -> Unit = {},
+    onSetDlnaVideoQuality: (DlnaVideoQuality) -> Unit = {},
+    onSetAutoRotatePortraitVideos: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
+    var showSettings by remember { mutableStateOf(false) }
     var selectedTarget by remember(state.discoveredTvs, state.lastTv) {
-        val preferred = state.discoveredTvs.firstOrNull { it.id == state.lastTv?.id }
-            ?.let { SavedTvTarget(it.id, it.name, it.host, it.port) }
-            ?: state.discoveredTvs.firstOrNull()
-                ?.let { SavedTvTarget(it.id, it.name, it.host, it.port) }
+        val preferred = state.discoveredTvs.firstOrNull { it.id == state.lastTv?.id }?.toSavedTarget()
+            ?: state.discoveredTvs.firstOrNull()?.toSavedTarget()
             ?: state.lastTv
         mutableStateOf(preferred)
     }
@@ -153,15 +163,27 @@ fun HomeDiscoveryScreen(
                         }
                     }
 
-                    IconButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onRefreshDiscovery()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh TVs",
-                            tint = CinePalette.TextSecondary
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSettings = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Settings",
+                                tint = CinePalette.DefaultAccent
+                            )
+                        }
+                        IconButton(onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRefreshDiscovery()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh TVs",
+                                tint = CinePalette.TextSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -296,14 +318,14 @@ fun HomeDiscoveryScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Searching for SmartCAST TVs…",
+                            text = "Searching for TVs on Wi-Fi…",
                             color = CinePalette.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Open SmartCAST TV on the same Wi-Fi network",
+                            text = "SmartCAST Pro · Google Cast (Chromecast, TCL, Vu, Hisense) · DLNA (Samsung, LG, Sony, Jio)",
                             color = CinePalette.TextSecondary,
                             fontSize = 13.sp
                         )
@@ -327,7 +349,17 @@ fun HomeDiscoveryScreen(
                     }
                 }
             } else {
-                val sortedTvs = state.discoveredTvs.sortedByDescending { it.id == state.lastTv?.id }
+                val sortedTvs = state.discoveredTvs.sortedWith(
+                    compareByDescending<DiscoveredTv> { it.id == state.lastTv?.id }
+                        .thenBy {
+                            when (it.protocol) {
+                                TvProtocol.CINECAST_PRO -> 0
+                                TvProtocol.GOOGLE_CAST -> 1
+                                TvProtocol.DLNA -> 2
+                            }
+                        }
+                        .thenBy { it.name.lowercase() }
+                )
                 items(sortedTvs, key = { it.id }) { tv ->
                     val isSelected = selectedTarget?.id == tv.id
                     val isLast = tv.id == state.lastTv?.id
@@ -337,7 +369,7 @@ fun HomeDiscoveryScreen(
                         isLastUsed = isLast,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedTarget = SavedTvTarget(tv.id, tv.name, tv.host, tv.port)
+                            selectedTarget = tv.toSavedTarget()
                         }
                     )
                 }
@@ -345,6 +377,28 @@ fun HomeDiscoveryScreen(
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+    }
+
+    if (showSettings) {
+        val selectedProtocol = selectedTarget?.protocol ?: TvProtocol.CINECAST_PRO
+        val isExternal = selectedProtocol != TvProtocol.CINECAST_PRO
+        LookAndFeelDrawer(
+            config = state.config,
+            accentColor = CinePalette.DefaultAccent,
+            isDlnaTarget = isExternal,
+            externalProtocolLabel = if (selectedProtocol == TvProtocol.GOOGLE_CAST) {
+                "Cast Video Quality"
+            } else {
+                "DLNA Video Quality"
+            },
+            dlnaVideoQuality = state.dlnaVideoQuality,
+            autoRotatePortraitVideos = state.autoRotatePortraitVideos,
+            onSetDlnaVideoQuality = onSetDlnaVideoQuality,
+            onSetAutoRotatePortraitVideos = onSetAutoRotatePortraitVideos,
+            onSelectPreset = onSelectPreset,
+            onUpdateConfig = onUpdateConfig,
+            onDismiss = { showSettings = false }
+        )
     }
 }
 
@@ -411,6 +465,16 @@ private fun TvDeviceCard(
     isLastUsed: Boolean,
     onClick: () -> Unit
 ) {
+    val badgeColor = when (tv.protocol) {
+        TvProtocol.CINECAST_PRO -> CinePalette.Emerald
+        TvProtocol.GOOGLE_CAST -> Color(0xFF4FC3F7)
+        TvProtocol.DLNA -> Color(0xFFF5B041)
+    }
+    val badgeLabel = when (tv.protocol) {
+        TvProtocol.CINECAST_PRO -> "SmartCAST Pro"
+        TvProtocol.GOOGLE_CAST -> "Google Cast"
+        TvProtocol.DLNA -> "DLNA TV"
+    }
     val borderColor = if (isSelected) CinePalette.DefaultAccent else CinePalette.GlassBorder
     Row(
         modifier = Modifier
@@ -425,16 +489,17 @@ private fun TvDeviceCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CinePalette.Emerald.copy(alpha = 0.14f)),
+                    .background(badgeColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Tv, contentDescription = null, tint = CinePalette.Emerald)
+                Icon(Icons.Rounded.Tv, contentDescription = null, tint = badgeColor)
             }
             Column {
                 Row(
@@ -445,8 +510,22 @@ private fun TvDeviceCard(
                         text = tv.name,
                         color = CinePalette.TextPrimary,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(badgeColor.copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            color = badgeColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     if (isLastUsed) {
                         Box(
                             modifier = Modifier
@@ -458,22 +537,28 @@ private fun TvDeviceCard(
                         }
                     }
                 }
-                val res = if (tv.maxWidth >= 3800) "4K" else "1080p"
-                val hdr = if (tv.supportsHdr10) " · HDR10" else ""
+                val subtitle = when (tv.protocol) {
+                    TvProtocol.CINECAST_PRO -> {
+                        val res = if (tv.maxWidth >= 3800) "4K" else "1080p"
+                        val hdr = if (tv.supportsHdr10) " · HDR10" else ""
+                        "$res$hdr · Live Collages · ${tv.host}"
+                    }
+                    TvProtocol.GOOGLE_CAST -> {
+                        val res = if (tv.maxWidth >= 3800) "4K" else "1080p"
+                        "Zero-install · $res · Chromecast/TCL/Vu/Hisense"
+                    }
+                    TvProtocol.DLNA -> {
+                        val maker = tv.manufacturer.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
+                        "${maker}Zero-install · Samsung/LG/Sony/Jio"
+                    }
+                }
                 Text(
-                    text = "$res$hdr · ${tv.host}",
+                    text = subtitle,
                     color = CinePalette.TextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1
                 )
             }
-        }
-        if (isSelected) {
-            Text(
-                text = "Selected",
-                color = CinePalette.DefaultAccent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }

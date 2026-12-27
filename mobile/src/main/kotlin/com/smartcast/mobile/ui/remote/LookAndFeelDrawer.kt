@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.smartcast.mobile.dlna.DlnaVideoQuality
 import com.smartcast.mobile.ui.theme.CinePalette
 import com.smartcast.protocol.BufferPolicy
 import com.smartcast.protocol.CollageFrameStyle
@@ -54,6 +55,12 @@ private val PLAY_TIME_OPTIONS = listOf(3f, 5f, 8f, 12f, 20f)
 fun LookAndFeelDrawer(
     config: SlideshowConfig,
     accentColor: Color,
+    isDlnaTarget: Boolean = false,
+    externalProtocolLabel: String = "DLNA Video Quality",
+    dlnaVideoQuality: DlnaVideoQuality = DlnaVideoQuality.AUTO,
+    autoRotatePortraitVideos: Boolean = false,
+    onSetDlnaVideoQuality: (DlnaVideoQuality) -> Unit = {},
+    onSetAutoRotatePortraitVideos: (Boolean) -> Unit = {},
     onSelectPreset: (MoodPreset) -> Unit,
     onUpdateConfig: (SlideshowConfig) -> Unit,
     onDismiss: () -> Unit
@@ -222,21 +229,72 @@ fun LookAndFeelDrawer(
                 }
             }
 
-            ControlSection(title = "4K Buffer Mode") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillChip(
-                        label = "Smart Auto",
-                        selected = config.bufferPolicy == BufferPolicy.AUTO,
-                        accent = accentColor,
-                        onClick = { edit { copy(bufferPolicy = BufferPolicy.AUTO) } }
+            ControlSection(title = if (isDlnaTarget) externalProtocolLabel else "4K Buffer Mode") {
+                if (isDlnaTarget) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DlnaVideoQuality.entries.forEach { q ->
+                            PillChip(
+                                label = q.label,
+                                selected = dlnaVideoQuality == q,
+                                accent = accentColor,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetDlnaVideoQuality(q)
+                                }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Live Ken Burns & smooth transitions require the SmartCAST TV app.",
+                        color = CinePalette.TextMuted,
+                        fontSize = 11.sp
                     )
-                    PillChip(
-                        label = "Always Pre-Buffer",
-                        selected = config.bufferPolicy == BufferPolicy.PREBUFFER_ALWAYS,
-                        accent = accentColor,
-                        onClick = { edit { copy(bufferPolicy = BufferPolicy.PREBUFFER_ALWAYS) } }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillChip(
+                            label = "Smart Auto",
+                            selected = config.bufferPolicy == BufferPolicy.AUTO,
+                            accent = accentColor,
+                            onClick = { edit { copy(bufferPolicy = BufferPolicy.AUTO) } }
+                        )
+                        PillChip(
+                            label = "Always Pre-Buffer",
+                            selected = config.bufferPolicy == BufferPolicy.PREBUFFER_ALWAYS,
+                            accent = accentColor,
+                            onClick = { edit { copy(bufferPolicy = BufferPolicy.PREBUFFER_ALWAYS) } }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        "Auto-rotate portrait videos",
+                        color = CinePalette.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Play vertical videos horizontally (off by default)",
+                        color = CinePalette.TextSecondary,
+                        fontSize = 12.sp
                     )
                 }
+                Switch(
+                    checked = autoRotatePortraitVideos,
+                    onCheckedChange = { checked ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetAutoRotatePortraitVideos(checked)
+                    }
+                )
             }
 
             Row(

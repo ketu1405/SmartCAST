@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartcast.mobile.SmartCastMobileApp
 import com.smartcast.mobile.data.SavedTvTarget
+import com.smartcast.mobile.data.toSavedTarget
+import com.smartcast.mobile.discovery.TvProtocol
 import com.smartcast.mobile.ui.remote.PillChip
 import com.smartcast.mobile.ui.theme.CineCastTheme
 import com.smartcast.mobile.ui.theme.CinePalette
@@ -88,7 +90,7 @@ class ShareCastActivity : ComponentActivity() {
                         didAutoCast = true
                         launchCastAndOpenRemote(
                             controller,
-                            SavedTvTarget(liveMatch.id, liveMatch.name, liveMatch.host, liveMatch.port),
+                            liveMatch.toSavedTarget(),
                             sharedUris,
                             selectedPreset
                         )
@@ -214,10 +216,20 @@ class ShareCastActivity : ComponentActivity() {
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.size(10.dp))
-                                Text("Looking for SmartCAST TVs…", color = CinePalette.TextSecondary, fontSize = 14.sp)
+                                Text("Looking for SmartCAST, Google Cast & DLNA TVs…", color = CinePalette.TextSecondary, fontSize = 14.sp)
                             }
                         } else {
                             otherTvs.forEach { tv ->
+                                val badgeColor = when (tv.protocol) {
+                                    TvProtocol.CINECAST_PRO -> CinePalette.Emerald
+                                    TvProtocol.GOOGLE_CAST -> Color(0xFF4FC3F7)
+                                    TvProtocol.DLNA -> Color(0xFFF5B041)
+                                }
+                                val badgeLabel = when (tv.protocol) {
+                                    TvProtocol.CINECAST_PRO -> "Pro"
+                                    TvProtocol.GOOGLE_CAST -> "Cast"
+                                    TvProtocol.DLNA -> "DLNA"
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -228,7 +240,7 @@ class ShareCastActivity : ComponentActivity() {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             launchCastAndOpenRemote(
                                                 controller,
-                                                SavedTvTarget(tv.id, tv.name, tv.host, tv.port),
+                                                tv.toSavedTarget(),
                                                 sharedUris,
                                                 selectedPreset
                                             )
@@ -241,8 +253,21 @@ class ShareCastActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = CinePalette.Emerald)
+                                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = badgeColor)
                                         Text(tv.name, color = CinePalette.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(badgeColor.copy(alpha = 0.18f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = badgeLabel,
+                                                color = badgeColor,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
                                     Text("Cast", color = CinePalette.DefaultAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }

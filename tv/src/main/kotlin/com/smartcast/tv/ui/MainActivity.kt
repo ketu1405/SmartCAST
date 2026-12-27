@@ -18,7 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +35,7 @@ import androidx.tv.material3.Text
 import com.smartcast.protocol.BufferState
 import com.smartcast.tv.renderer.CollageStage
 import com.smartcast.tv.renderer.VideoPlayerLayer
+import com.smartcast.tv.ui.screens.TvLoadingScreen
 import com.smartcast.tv.ui.theme.TvCinemaTheme
 import com.smartcast.tv.ui.theme.TvPalette
 import com.smartcast.tv.viewmodel.TvCastViewModel
@@ -131,6 +137,26 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TvReceiverApp(viewModel: TvCastViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var minSplashDone by remember { mutableStateOf(false) }
+    var forceDismissSplash by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        delay(800L)
+        minSplashDone = true
+        delay(2_700L)
+        forceDismissSplash = true
+    }
+
+    val receiverReady = uiState.capabilities != null && uiState.nsdPort > 0
+    val showSplash = uiState.screenMode == TvScreenMode.AMBIENT_IDLE &&
+        !forceDismissSplash &&
+        !(minSplashDone && receiverReady)
+
+    val loadingStatus = when {
+        uiState.capabilities == null -> "Checking display & video decoders…"
+        uiState.nsdPort <= 0 -> "Starting SmartCAST receiver…"
+        else -> "Ready to cast on Wi-Fi"
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(TvPalette.Obsidian)) {
         when (uiState.screenMode) {
@@ -163,7 +189,8 @@ private fun TvReceiverApp(viewModel: TvCastViewModel) {
 
                 VideoPlayerLayer(
                     player = viewModel.exoPlayer,
-                    alphaProvider = { videoAlpha }
+                    alphaProvider = { videoAlpha },
+                    manualTransform = uiState.manualTransform
                 )
 
                 if (uiState.bufferState == BufferState.PREBUFFERING) {
@@ -234,6 +261,12 @@ private fun TvReceiverApp(viewModel: TvCastViewModel) {
                     )
                 }
             }
+        }
+        AnimatedVisibility(
+            visible = showSplash,
+            exit = fadeOut(animationSpec = tween(durationMillis = 420))
+        ) {
+            TvLoadingScreen(statusText = loadingStatus)
         }
     }
 }
