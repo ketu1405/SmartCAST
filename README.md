@@ -6,7 +6,7 @@ Zero-lag, 100% local LAN photo & 4K video casting suite built for **Android Phon
 
 ## Download APKs
 
-Always points to the latest published release (**v1.0.1**):
+Always points to the latest published release (**v1.0.2**):
 
 | App | Platform | Download |
 | --- | --- | --- |
