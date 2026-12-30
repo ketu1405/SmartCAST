@@ -6,12 +6,12 @@ Zero-lag, 100% local LAN photo & 4K video casting suite built for **Android Phon
 
 ## Download APKs
 
-Always points to the latest published release (**v1.0.2**):
+Always points to the latest published release (**v1.0.3**):
 
 | App | Platform | Download |
 | --- | --- | --- |
-| **SmartCAST Mobile** | Android Phone (Sender & Remote Control) | [Download mobile-debug.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/mobile-debug.apk) |
-| **SmartCAST TV** | Android TV / Google TV / Fire TV Stick | [Download tv-debug.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-debug.apk) |
+| **SmartCAST Mobile** | Android Phone (Sender & Remote Control) | [Download mobile-release.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/mobile-release.apk) |
+| **SmartCAST TV** | Android TV / Google TV / Fire TV Stick | [Download tv-release.apk](https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-release.apk) |
 
 Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST/releases).
 
@@ -19,22 +19,22 @@ Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST
 
 ## Quick Install
 
-### Android Phone (`mobile-debug.apk`)
-1. Download `mobile-debug.apk` on your phone from the link above.
+### Android Phone (`mobile-release.apk`)
+1. Download `mobile-release.apk` on your phone from the link above.
 2. Open the downloaded APK and allow **Install unknown apps** if prompted.
 
-### Fire TV Stick / Android TV / Google TV (`tv-debug.apk`)
+### Fire TV Stick / Android TV / Google TV (`tv-release.apk`)
 
 **Option A — Via TV Downloader app**
 - Open **Downloader** on your Fire TV Stick / TV and enter:
-  `https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-debug.apk`
+  `https://github.com/ketu1405/SmartCAST/releases/latest/download/tv-release.apk`
 
 **Option B — Via Wi-Fi ADB**
 1. Enable **ADB Debugging** on your TV / Fire TV Stick (*Settings → My Fire TV → Developer Options → ADB Debugging*).
 2. Run:
    ```bash
    adb connect <tv-ip>:5555
-   adb -s <tv-ip>:5555 install -r tv-debug.apk
+   adb -s <tv-ip>:5555 install -r tv-release.apk
    adb -s <tv-ip>:5555 shell am start -n com.smartcast.tv/.ui.MainActivity
    ```
 
@@ -44,7 +44,7 @@ Browse all versions on the [Releases page](https://github.com/ketu1405/SmartCAST
 
 | Mode | Protocol | TV App Needed? | Works With |
 | --- | --- | --- | --- |
-| **SmartCAST Pro** | mDNS (`_cinecast._tcp.`) + WebSocket + HTTP `206` | Yes (`tv-debug.apk`) | Fire TV Stick, Android TV / Google TV |
+| **SmartCAST Pro** | mDNS (`_cinecast._tcp.`) + WebSocket + HTTP `206` | Yes (`tv-release.apk`) | Fire TV Stick, Android TV / Google TV |
 | **Google Cast** | Official Cast SDK (`CC1AD845` Default Receiver) | **No** | Chromecast, Google TV, TCL, Vu, Hisense, Sony |
 | **DLNA TV** | SSDP / UPnP SOAP + URL-token HTTP `206` | **No** | Samsung (Tizen), LG (webOS), Sony (BRAVIA), Jio STB |
 
@@ -81,7 +81,9 @@ Requires JDK 17+ (or Android Studio's bundled JBR) and Android SDK Platform 36.
 
 ```bash
 ./gradlew :shared-protocol:test :tv:verifyNoGooglePlayServices
-./gradlew :mobile:assembleDebug :tv:assembleDebug
+./gradlew :mobile:assembleRelease :tv:assembleRelease
 ```
+
+To sign release APKs locally, create a git-ignored `keystore.properties` at the repo root (or set `SMARTCAST_STORE_FILE`, `SMARTCAST_STORE_PASSWORD`, `SMARTCAST_KEY_ALIAS`, and `SMARTCAST_KEY_PASSWORD`).
 
 See [TESTING.md](TESTING.md) for the complete sideloading and 5-point smoke-test checklist.
